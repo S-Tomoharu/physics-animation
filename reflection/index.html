@@ -1,0 +1,525 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>弦の反射と固有振動</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Zen+Kaku+Gothic+New:wght@400;500;700&display=swap" rel="stylesheet">
+<style>
+/* Layout idea: two simulations side by side (left / right), each with the string above and the amplitude graph below; parameters in a side column. */
+:root {
+  --bg: #f3f5f7;
+  --surface: #ffffff;
+  --ink: #14202b;
+  --muted: #566475;
+  --line: #d8dfe6;
+  --c1: #1a62d6;
+  --c2: #cf4510;
+  --sum: #14202b;
+  --good: #1d7a46;
+  --warn: #8a5a00;
+  --font-body: "Zen Kaku Gothic New", "Hiragino Sans", "Yu Gothic", "Meiryo", system-ui, sans-serif;
+  color-scheme: light;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #0e141b; --surface: #17212c; --ink: #e8eef4; --muted: #95a3b2; --line: #2b3846;
+    --c1: #5aa2ff; --c2: #ff8a4c; --sum: #e8eef4; --good: #5fd08a; --warn: #f0b84a;
+    color-scheme: dark;
+  }
+}
+:root[data-theme="dark"] {
+  --bg: #0e141b; --surface: #17212c; --ink: #e8eef4; --muted: #95a3b2; --line: #2b3846;
+  --c1: #5aa2ff; --c2: #ff8a4c; --sum: #e8eef4; --good: #5fd08a; --warn: #f0b84a;
+  color-scheme: dark;
+}
+
+* { box-sizing: border-box; }
+html, body { margin: 0; }
+body { background: var(--bg); color: var(--ink); font-family: var(--font-body); font-size: 15px; line-height: 1.6; }
+.page { max-width: 1280px; margin: 0 auto; padding: 18px 16px 28px; display: flex; flex-direction: column; gap: 14px; }
+header h1 { margin: 0; font-size: 22px; font-weight: 700; }
+
+.btn { font: inherit; border: 1px solid var(--line); background: var(--surface); color: var(--ink); padding: 6px 14px; border-radius: 8px; cursor: pointer; font-size: 14px; }
+.btn:hover { border-color: var(--muted); }
+.btn.primary { background: var(--ink); color: var(--bg); border-color: var(--ink); min-width: 96px; }
+.btn.small { padding: 4px 10px; font-size: 13px; }
+:focus-visible { outline: 2px solid var(--c1); outline-offset: 2px; }
+
+.main { display: grid; grid-template-columns: minmax(0, 1fr) 320px; gap: 14px; align-items: start; }
+.card { background: var(--surface); border: 1px solid var(--line); border-radius: 12px; padding: 14px; }
+
+.stage { display: flex; flex-direction: column; gap: 10px; }
+.stage.full { position: fixed; inset: 0; height: 100dvh; z-index: 100; border-radius: 0; border: 0; padding: 12px 18px; overflow: auto; }
+html.lock, html.lock body { overflow: hidden; }
+.cols { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 16px; }
+.col { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+.stage.full .cols { flex: 1 1 0; min-height: 0; }
+.coltitle { font-weight: 700; font-size: 16px; padding: 4px 10px; border-radius: 8px; border: 1px solid var(--line); align-self: flex-start; font-variant-numeric: tabular-nums; }
+.coltitle { display: inline-flex; align-items: center; gap: 10px; }
+.frac { display: inline-flex; flex-direction: column; align-items: center; vertical-align: middle; line-height: 1.15; margin: 0 2px; }
+.frac > span:first-child { border-bottom: 1.5px solid currentColor; padding: 0 4px 1px; }
+.frac > span:last-child { padding-top: 1px; }
+.coltitle.eigen { color: var(--good); border-color: var(--good); }
+.coltitle.non { color: var(--warn); border-color: var(--warn); }
+canvas { display: block; width: 100%; }
+.cvS { height: clamp(250px, 27vw, 350px); }
+.cvG { height: clamp(150px, 15vw, 190px); }
+.stage.full .cvS { height: auto; flex: 3 1 0; min-height: 0; }
+.stage.full .cvG { height: auto; flex: 2 1 0; min-height: 0; }
+
+.toggles { display: flex; flex-wrap: wrap; gap: 8px 18px; align-items: center; }
+.toggles label { display: inline-flex; align-items: center; gap: 7px; cursor: pointer; font-size: 14px; font-weight: 500; }
+.toggles input { width: 16px; height: 16px; margin: 0; cursor: pointer; }
+.toggles .sw { display: inline-block; width: 24px; border-radius: 2px; }
+.toggles .t1 input { accent-color: var(--c1); }
+.toggles .t2 input { accent-color: var(--c2); }
+.toggles .t3 input { accent-color: var(--sum); }
+.toggles .t4 input { accent-color: var(--muted); }
+
+.transport { display: flex; flex-wrap: wrap; gap: 10px 14px; align-items: center; padding-top: 10px; border-top: 1px solid var(--line); }
+.transport .time { display: flex; align-items: center; gap: 8px; flex: 1 1 220px; min-width: 200px; }
+.transport .time input { flex: 1; }
+.transport output { font-variant-numeric: tabular-nums; color: var(--muted); font-size: 13px; min-width: 64px; text-align: right; }
+.speed { display: flex; align-items: center; gap: 8px; font-size: 13px; color: var(--muted); }
+select { font: inherit; font-size: 14px; padding: 5px 8px; border-radius: 8px; border: 1px solid var(--line); background: var(--surface); color: var(--ink); }
+
+.controls { display: flex; flex-direction: column; gap: 14px; }
+.controls h2 { margin: 0 0 8px; font-size: 15px; font-weight: 700; }
+.row { display: grid; grid-template-columns: 92px minmax(0, 1fr) 84px; align-items: center; gap: 8px; padding: 3px 0; }
+.row label { font-size: 13px; color: var(--muted); }
+.row.sel { grid-template-columns: 92px minmax(0, 1fr); }
+.val { display: flex; align-items: center; justify-content: flex-end; }
+.val .num { width: 76px; font: inherit; font-size: 13px; padding: 3px 5px; text-align: right; border: 1px solid var(--line); border-radius: 6px; background: var(--surface); color: var(--ink); font-variant-numeric: tabular-nums; }
+input[type="range"] { width: 100%; accent-color: var(--ink); }
+.readout { margin: 8px 0 0; font-size: 13px; color: var(--muted); font-variant-numeric: tabular-nums; }
+.pre { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; align-items: center; }
+.pre span { font-size: 12.5px; color: var(--muted); margin-right: 2px; }
+
+@media (max-width: 960px) { .main { grid-template-columns: minmax(0, 1fr); } }
+@media (max-width: 700px) { .cols { grid-template-columns: minmax(0, 1fr); } }
+@media (max-width: 420px) { .row { grid-template-columns: 84px minmax(0, 1fr) 80px; } }
+</style>
+</head>
+<body>
+<div class="page">
+  <header><h1>弦の反射と固有振動</h1></header>
+
+  <div class="main">
+    <section class="card stage" id="stage" aria-label="弦の波と振幅の時間変化">
+      <div class="toggles" role="group" aria-label="表示する波">
+        <label class="t1" for="s0"><input type="checkbox" id="s0" checked><span class="sw" style="height:3px;background:var(--c1)"></span>右向きの波</label>
+        <label class="t2" for="s1"><input type="checkbox" id="s1" checked><span class="sw" style="height:3px;background:var(--c2)"></span>左向きの波</label>
+        <label class="t3" for="s2"><input type="checkbox" id="s2" checked><span class="sw" style="height:4px;background:var(--sum)"></span>合成波</label>
+        <label class="t4" for="s3"><input type="checkbox" id="s3" checked><span class="sw" style="height:10px;width:10px;border-radius:50%;background:var(--muted)"></span>先頭の丸</label>
+        <button id="full" class="btn" type="button" style="margin-left:auto">全画面表示</button>
+      </div>
+      <div class="cols">
+        <div class="col">
+          <div class="coltitle" id="ct0"></div>
+          <canvas class="cvS" id="cvS0" role="img" aria-label="左: 弦の上の反射波と合成波"></canvas>
+          <canvas class="cvG" id="cvG0" role="img" aria-label="左: 合成波の最大振幅の時間変化"></canvas>
+        </div>
+        <div class="col">
+          <div class="coltitle" id="ct1"></div>
+          <canvas class="cvS" id="cvS1" role="img" aria-label="右: 弦の上の反射波と合成波"></canvas>
+          <canvas class="cvG" id="cvG1" role="img" aria-label="右: 合成波の最大振幅の時間変化"></canvas>
+        </div>
+      </div>
+      <div class="transport">
+        <button id="play" class="btn primary" type="button">再生</button>
+        <button id="reset" class="btn" type="button">最初に戻す</button>
+        <div class="time">
+          <label for="tt" style="font-size:13px;color:var(--muted)">時刻</label>
+          <input id="tt" type="range" min="0" max="240" step="0.1" value="0">
+          <output id="ttv" for="tt">0.0 s</output>
+        </div>
+        <div class="speed">
+          <label for="spd">再生速度</label>
+          <select id="spd">
+            <option value="2">2倍</option>
+            <option value="4">4倍</option>
+            <option value="8" selected>8倍</option>
+            <option value="16">16倍</option>
+          </select>
+        </div>
+      </div>
+    </section>
+
+    <aside class="controls" aria-label="パラメータ">
+      <section class="card">
+        <h2>共通</h2>
+        <div class="row">
+          <label for="m">倍振動の n</label>
+          <input type="range" id="m" min="1" max="6" step="1">
+          <span class="val"><input type="number" class="num" id="mn" min="1" max="6" step="1" inputmode="numeric" aria-label="倍振動の n（数値入力）"></span>
+        </div>
+        <div class="row">
+          <label for="q">1往復の減衰 q</label>
+          <input type="range" id="q" min="0" max="30" step="1">
+          <span class="val"><input type="number" class="num" id="qn" min="0" max="30" step="1" inputmode="numeric" aria-label="1往復の減衰 q（数値入力、単位は %）"></span>
+        </div>
+        <div class="row sel">
+          <label for="ym">縦軸の範囲</label>
+          <select id="ym">
+            <option value="2.5">±2.5</option>
+            <option value="5">±5</option>
+            <option value="10" selected>±10</option>
+            <option value="25">±25</option>
+          </select>
+        </div>
+      </section>
+      <section class="card" id="side1"></section>
+    </aside>
+  </div>
+</div>
+
+<script>
+(function () {
+  var L = 12, V = 1, A = 1, T_MAX = 240, RT = 2 * L / V;
+  var NT = 480;               // samples of the amplitude-vs-time graph
+  var state = { m: 3, q: 0, lnr: 0, show: [true, true, true, true], ymax: 10, t: 0, playing: false, speed: 8 };
+  // damping: a wave that has travelled a distance d keeps the fraction (1 - q/100)^(d / 2L) of its amplitude
+  function damp(d) { return Math.exp(state.lnr * d / (2 * L)); }
+
+  // two simulations shown side by side; n = m + d is the number of half wavelengths on the string
+  var sims = [
+    { d: 0,   env: [], title: document.getElementById('ct0'), cvS: document.getElementById('cvS0'), cvG: document.getElementById('cvG0') },
+    { d: 0.5, env: [], title: document.getElementById('ct1'), cvS: document.getElementById('cvS1'), cvG: document.getElementById('cvG1') }
+  ];
+  sims.forEach(function (s) { s.ctxS = s.cvS.getContext('2d'); s.ctxG = s.cvG.getContext('2d'); });
+  function nOf(s) { return state.m + s.d; }
+
+  function P(n) {
+    var lam = 2 * L / n, k = 2 * Math.PI / lam;
+    return { lam: lam, k: k, w: k * V, f: V / lam, delta: 2 * k * L };
+  }
+
+  /* ---------- physics ----------
+     Source at x = 0 keeps pushing the string: y(0,t) = A sin(wt).  Fixed end at x = L.
+     Component j (j = 0, 1, 2, ...) is the wave after j reflections; each reflection flips the sign.
+       even j = 2m : right-moving, y = A sin(wt - kx - m*delta),            present where x <= v t - 2mL
+       odd  j = 2m+1: left-moving,  y = -A sin(wt - k((2m+2)L - x)),         present where x >= (2m+2)L - v t
+     where delta = 2kL is the phase a wave picks up in one round trip. */
+  function present(j, x, t) {
+    var m = j >> 1;
+    return (j % 2 === 0) ? (x <= V * t - 2 * m * L) : (x >= (2 * m + 2) * L - V * t);
+  }
+  function compY(j, x, t, p) {
+    var m = j >> 1;
+    return (j % 2 === 0)
+      ? A * damp(2 * m * L + x) * Math.sin(p.w * t - p.k * x - m * p.delta)
+      : -A * damp((2 * m + 2) * L - x) * Math.sin(p.w * t - p.k * ((2 * m + 2) * L - x));
+  }
+  // amplitude of the local oscillation at x (all present components share the same frequency)
+  function envelope(x, t, p) {
+    var re = 0, im = 0, jmax = Math.floor(V * t / L);
+    for (var j = 0; j <= jmax; j++) {
+      if (!present(j, x, t)) continue;
+      var m = j >> 1, ph, w;
+      if (j % 2 === 0) { ph = -(p.k * x + m * p.delta); w = damp(2 * m * L + x); re += w * Math.cos(ph); im += w * Math.sin(ph); }
+      else { ph = -((m + 1) * p.delta) + p.k * x; w = damp((2 * m + 2) * L - x); re -= w * Math.cos(ph); im -= w * Math.sin(ph); }
+    }
+    return A * Math.hypot(re, im);
+  }
+  function recompute(s) {
+    var p = P(nOf(s)); s.env = [];
+    for (var i = 0; i <= NT; i++) {
+      var t = T_MAX * i / NT, best = 0;
+      for (var q = 0; q <= 120; q++) {
+        var e = envelope(L * q / 120, t, p);
+        if (e > best) best = e;
+      }
+      s.env.push(best);
+    }
+    s.maxM = 0; for (var k = 0; k < s.env.length; k++) if (s.env[k] > s.maxM) s.maxM = s.env[k];
+  }
+
+  /* ---------- canvas helpers ---------- */
+  var rootEl = document.documentElement;
+  function colors() {
+    var st = getComputedStyle(rootEl);
+    var g = function (n) { return st.getPropertyValue(n).trim(); };
+    return { ink: g('--ink'), surface: g('--surface'), muted: g('--muted'), line: g('--line'), c1: g('--c1'), c2: g('--c2'), sum: g('--sum'), font: g('--font-body') };
+  }
+  function prep(cv, ctx) {
+    var dpr = window.devicePixelRatio || 1, rect = cv.getBoundingClientRect();
+    var W = rect.width, H = rect.height;
+    if (W < 10 || H < 10) return null;
+    var pw = Math.round(W * dpr), ph = Math.round(H * dpr);
+    if (cv.width !== pw || cv.height !== ph) { cv.width = pw; cv.height = ph; }
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    ctx.clearRect(0, 0, W, H);
+    var fs = Math.max(1, Math.min(1.8, W / 600));
+    return { W: W, H: H, fs: fs, lwk: Math.min(fs, 1.6), c: colors(),
+             f: function (n) { return (Math.round(n * fs * 10) / 10) + 'px '; } };
+  }
+  function arrow(ctx, c, fs, x1, y1, x2, y2) {
+    var h = 10 * fs, a = Math.atan2(y2 - y1, x2 - x1);
+    ctx.beginPath(); ctx.moveTo(x1, y1); ctx.lineTo(x2 - Math.cos(a) * h * 0.6, y2 - Math.sin(a) * h * 0.6); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(x2, y2);
+    ctx.lineTo(x2 - h * Math.cos(a - 0.4), y2 - h * Math.sin(a - 0.4));
+    ctx.lineTo(x2 - h * Math.cos(a + 0.4), y2 - h * Math.sin(a + 0.4));
+    ctx.closePath(); ctx.fillStyle = c.ink; ctx.fill();
+  }
+  function nice(v) {
+    var e = Math.pow(10, Math.floor(Math.log10(v))), f = v / e;
+    return (f <= 1 ? 1 : f <= 2 ? 2 : f <= 2.5 ? 2.5 : f <= 5 ? 5 : 10) * e;
+  }
+
+  /* ---------- top graph: the string ---------- */
+  function drawString(s) {
+    var ctx = s.ctxS, g = prep(s.cvS, ctx); if (!g) return;
+    var c = g.c, fs = g.fs, lwk = g.lwk, f = g.f;
+    var p = P(nOf(s)), t = state.t, ymax = state.ymax;
+    var padL = Math.round(46 * fs), padR = Math.round(44 * fs), padT = Math.round(30 * fs), padB = Math.round(50 * fs);
+    var plotW = g.W - padL - padR, plotH = g.H - padT - padB, bottom = padT + plotH, mid = padT + plotH / 2;
+    var sy = (plotH / 2) / ymax;
+    var gstep = { 2.5: 1, 5: 2, 10: 5, 25: 10 }[ymax] || 5;
+    var N = Math.max(200, Math.ceil(plotW / 1.5));
+
+    ctx.textBaseline = 'middle';
+    ctx.strokeStyle = c.line; ctx.lineWidth = 1; ctx.beginPath();
+    for (var gy = gstep; gy <= ymax; gy += gstep) {
+      [-1, 1].forEach(function (sg) { var py = Math.round(mid - sg * gy * sy) + 0.5; ctx.moveTo(padL, py); ctx.lineTo(padL + plotW, py); });
+    }
+    ctx.stroke();
+
+    // fixed end (wall with hatching) at x = L
+    var wx = padL + plotW;
+    ctx.strokeStyle = c.ink; ctx.lineWidth = 3 * lwk;
+    ctx.beginPath(); ctx.moveTo(wx, padT); ctx.lineTo(wx, bottom); ctx.stroke();
+    ctx.lineWidth = 1.2 * lwk; ctx.beginPath();
+    for (var hy = padT; hy < bottom; hy += 12 * fs) { ctx.moveTo(wx, hy + 8 * fs); ctx.lineTo(wx + 8 * fs, hy); }
+    ctx.stroke();
+
+    // axes as arrows
+    ctx.strokeStyle = c.ink; ctx.lineWidth = 1.6 * lwk;
+    var xTip = padL + plotW + 26 * fs, yTip = padT - 20 * fs;
+    arrow(ctx, c, fs, padL, mid, xTip, mid);
+    arrow(ctx, c, fs, padL, bottom, padL, yTip);
+    ctx.fillStyle = c.ink; ctx.textAlign = 'left';
+    ctx.font = 'italic 700 ' + f(18) + c.font;
+    ctx.fillText('x', xTip + 6 * fs, mid);
+    ctx.fillText('y', padL + 10 * fs, yTip + 2 * fs);
+
+    ctx.font = f(12) + c.font; ctx.fillStyle = c.muted; ctx.textAlign = 'right';
+    for (var ty = gstep; ty <= ymax; ty += gstep) {
+      ctx.fillText(String(ty), padL - 8 * fs, mid - ty * sy);
+      ctx.fillText(String(-ty), padL - 8 * fs, mid + ty * sy);
+    }
+    ctx.fillText('0', padL - 8 * fs, mid + 10 * fs);
+    ctx.textAlign = 'center';
+    ctx.fillText('0', padL, bottom + 14 * fs);
+    ctx.save();
+    ctx.font = 'italic 700 ' + f(15) + c.font; ctx.fillStyle = c.ink;
+    ctx.fillText('L', padL + plotW, bottom + 14 * fs);
+    ctx.restore();
+    ctx.font = '700 ' + f(12) + c.font;
+    ctx.fillText('波源', padL, bottom + 34 * fs);
+    ctx.fillText('固定端', padL + plotW, bottom + 34 * fs);
+
+    // waves, clipped to the plot
+    ctx.save();
+    ctx.beginPath(); ctx.rect(padL, padT, plotW, plotH); ctx.clip();
+    var ysum = new Float64Array(N + 1);
+    var jmax = Math.floor(V * t / L);
+    function path(jj, color, alpha, lw) {
+      var m = jj >> 1, xa, xb;
+      if (jj % 2 === 0) { xa = 0; xb = Math.min(L, V * t - 2 * m * L); }
+      else { xa = Math.max(0, (2 * m + 2) * L - V * t); xb = L; }
+      var i0 = Math.ceil(xa / L * N), i1 = Math.floor(xb / L * N), started = false;
+      if (alpha > 0) { ctx.globalAlpha = alpha; ctx.strokeStyle = color; ctx.lineWidth = lw * lwk; ctx.lineJoin = 'round'; ctx.beginPath(); }
+      for (var i = i0; i <= i1; i++) {
+        var x = L * i / N, y = compY(jj, x, t, p);
+        ysum[i] += y;
+        if (alpha > 0) {
+          var cx = padL + i / N * plotW, cy = mid - y * sy;
+          if (!started) { ctx.moveTo(cx, cy); started = true; } else ctx.lineTo(cx, cy);
+        }
+      }
+      if (alpha > 0) { ctx.stroke(); ctx.globalAlpha = 1; }
+    }
+    for (var j = 0; j <= jmax; j++) {
+      var right = (j % 2 === 0), visible = right ? state.show[0] : state.show[1], newest = (j === jmax);
+      path(j, right ? c.c1 : c.c2, visible ? (newest ? 1 : 0.5) : 0, newest ? 2.4 : 1.3);
+    }
+    if (state.show[2]) {
+      ctx.strokeStyle = c.sum; ctx.lineWidth = 3.25 * lwk; ctx.lineJoin = 'round'; ctx.beginPath();
+      for (var i = 0; i <= N; i++) {
+        var cx2 = padL + i / N * plotW, cy2 = mid - ysum[i] * sy;
+        if (i === 0) ctx.moveTo(cx2, cy2); else ctx.lineTo(cx2, cy2);
+      }
+      ctx.stroke();
+    }
+    ctx.restore();
+
+    // wave front: dot that travels back and forth on the axis
+    if (state.show[3]) {
+      var sm = (V * t) % (2 * L), pos = sm <= L ? sm : 2 * L - sm, goingRight = sm < L;
+      ctx.beginPath(); ctx.arc(padL + pos / L * plotW, mid, 7 * fs, 0, Math.PI * 2);
+      ctx.fillStyle = goingRight ? c.c1 : c.c2; ctx.fill();
+      ctx.strokeStyle = c.surface; ctx.lineWidth = 1.8 * lwk; ctx.stroke();
+    }
+  }
+
+  /* ---------- bottom graph: maximum amplitude vs time (same scale on both sides) ---------- */
+  function drawGrowth(s, top) {
+    var ctx = s.ctxG, g = prep(s.cvG, ctx); if (!g) return;
+    var c = g.c, fs = g.fs, lwk = g.lwk, f = g.f, env = s.env;
+    var padL = Math.round(46 * fs), padR = Math.round(44 * fs), padT = Math.round(26 * fs), padB = Math.round(34 * fs);
+    var plotW = g.W - padL - padR, plotH = g.H - padT - padB, bottom = padT + plotH;
+    var step = nice(top / 4);
+    function X(t) { return padL + t / T_MAX * plotW; }
+    function Y(v) { return bottom - v / top * plotH; }
+
+    ctx.textBaseline = 'middle';
+    ctx.strokeStyle = c.line; ctx.lineWidth = 1; ctx.beginPath();
+    for (var tx = RT; tx <= T_MAX; tx += RT) { var px = Math.round(X(tx)) + 0.5; ctx.moveTo(px, padT); ctx.lineTo(px, bottom); }
+    for (var gy = step; gy <= top + 1e-9; gy += step) { var py = Math.round(Y(gy)) + 0.5; ctx.moveTo(padL, py); ctx.lineTo(padL + plotW, py); }
+    ctx.stroke();
+
+    ctx.strokeStyle = c.ink; ctx.lineWidth = 1.6 * lwk;
+    var xTip = padL + plotW + 26 * fs, yTip = padT - 16 * fs;
+    arrow(ctx, c, fs, padL, bottom, xTip, bottom);
+    arrow(ctx, c, fs, padL, bottom, padL, yTip);
+    ctx.fillStyle = c.ink; ctx.textAlign = 'left';
+    ctx.font = 'italic 700 ' + f(18) + c.font;
+    ctx.fillText('t', xTip + 6 * fs, bottom);
+    ctx.font = '700 ' + f(13) + c.font;
+    ctx.fillText('合成波の最大振幅', padL + 10 * fs, yTip + 2 * fs);
+
+    ctx.font = f(12) + c.font; ctx.fillStyle = c.muted; ctx.textAlign = 'right';
+    for (var ty = 0; ty <= top + 1e-9; ty += step) ctx.fillText(String(Math.round(ty * 100) / 100), padL - 8 * fs, Y(ty));
+    ctx.textAlign = 'center';
+    for (var tt = 0; tt <= T_MAX; tt += 2 * RT) ctx.fillText(String(tt), X(tt), bottom + 14 * fs);
+    ctx.fillText('[s]', xTip, bottom + 14 * fs);
+
+    ctx.lineJoin = 'round';
+    ctx.strokeStyle = c.muted; ctx.globalAlpha = 0.55; ctx.lineWidth = 1.6 * lwk; ctx.beginPath();
+    for (var k = 0; k < env.length; k++) { var xx = X(T_MAX * k / NT), yy = Y(env[k]); if (k === 0) ctx.moveTo(xx, yy); else ctx.lineTo(xx, yy); }
+    ctx.stroke(); ctx.globalAlpha = 1;
+    var kc = Math.min(NT, Math.round(state.t / T_MAX * NT));
+    ctx.strokeStyle = c.ink; ctx.lineWidth = 3 * lwk; ctx.beginPath();
+    for (var q = 0; q <= kc; q++) { var x3 = X(T_MAX * q / NT), y3 = Y(env[q]); if (q === 0) ctx.moveTo(x3, y3); else ctx.lineTo(x3, y3); }
+    ctx.stroke();
+    ctx.beginPath(); ctx.arc(X(state.t), Y(env[kc]), 5 * fs, 0, Math.PI * 2);
+    ctx.fillStyle = c.ink; ctx.fill(); ctx.strokeStyle = c.surface; ctx.lineWidth = 1.5 * lwk; ctx.stroke();
+  }
+
+  function draw() {
+    var top = nice(Math.max(2.2, Math.max(sims[0].maxM, sims[1].maxM) * 1.08));
+    sims.forEach(function (s) { drawString(s); drawGrowth(s, top); });
+  }
+
+  /* ---------- controls ---------- */
+  function fmtSigned(v, d) { return (v > 0 ? '+' : '') + v.toFixed(d); }
+  function trimN(v) { return String(+v.toFixed(2)); }
+  function syncSim(k, typing) {
+    var s = sims[k], n = nOf(s), p = P(n);
+    var eigen = Math.abs(s.d) < 0.0005;
+    s.title.className = 'coltitle ' + (eigen ? 'eigen' : 'non');
+    var lam = '<span>λ = <span class="frac"><span>2<i>L</i></span><span>' + (eigen ? state.m : trimN(n)) + '</span></span></span>';
+    s.title.innerHTML = eigen
+      ? '<span>' + state.m + '倍振動</span>' + lam
+      : lam + '<span>共振していない</span>';
+    if (k === 1) {
+      s.rng.value = s.d;
+      if (!typing) s.num.value = s.d.toFixed(2);
+      s.ro.textContent = 'n = ' + trimN(n) + '、λ = ' + p.lam.toFixed(2) + ' m、f = ' + p.f.toFixed(3) + ' Hz（共振から ' + fmtSigned(s.d / state.m * 100, 1) + ' %）';
+    }
+  }
+  function buildSide(k) {
+    var s = sims[k], root = document.getElementById('side' + k);
+    var html = '<h2>右の図のずれ</h2>' +
+      '<div class="row"><label for="d' + k + '">ずれ Δ</label>' +
+      '<input type="range" id="d' + k + '" min="-0.5" max="0.5" step="0.01">' +
+      '<span class="val"><input type="number" class="num" id="dn' + k + '" min="-0.5" max="0.5" step="0.01" inputmode="decimal" aria-label="ずれ Δ（数値入力）"></span></div>' +
+      '<p class="readout" id="ro' + k + '"></p>' +
+      '<div class="pre"><span>Δ =</span>' +
+      [0, 0.05, 0.1, 0.2, 0.5].map(function (v) { return '<button type="button" class="btn small" data-k="' + k + '" data-d="' + v + '">' + v + '</button>'; }).join('') +
+      '</div>';
+    root.innerHTML = html;
+    s.rng = document.getElementById('d' + k); s.num = document.getElementById('dn' + k); s.ro = document.getElementById('ro' + k);
+    s.rng.addEventListener('input', function () { s.d = parseFloat(s.rng.value); recompute(s); syncSim(k); draw(); });
+    s.num.addEventListener('input', function () {
+      var v = parseFloat(s.num.value); if (!isFinite(v)) return;
+      s.d = Math.min(0.5, Math.max(-0.5, v)); recompute(s); syncSim(k, true); draw();
+    });
+    s.num.addEventListener('change', function () { syncSim(k); });
+    root.querySelectorAll('[data-d]').forEach(function (b) {
+      b.addEventListener('click', function () { s.d = parseFloat(b.getAttribute('data-d')); recompute(s); syncSim(k); draw(); });
+    });
+  }
+  buildSide(1);
+
+  var mR = document.getElementById('m'), mN = document.getElementById('mn');
+  function syncM(typing) { mR.value = state.m; if (!typing) mN.value = state.m; }
+  function setM(v) {
+    state.m = Math.min(6, Math.max(1, Math.round(v)));
+    sims.forEach(function (s, k) { recompute(s); syncSim(k); });
+    syncM(); draw();
+  }
+  mR.addEventListener('input', function () { setM(parseFloat(mR.value)); });
+  mN.addEventListener('input', function () { var v = parseFloat(mN.value); if (isFinite(v)) { setM(v); syncM(true); } });
+  mN.addEventListener('change', function () { syncM(); });
+
+  var qR = document.getElementById('q'), qN = document.getElementById('qn');
+  function syncQ(typing) { qR.value = state.q; if (!typing) qN.value = state.q; }
+  function setQ(v) {
+    state.q = Math.min(30, Math.max(0, v));
+    state.lnr = Math.log(1 - state.q / 100);
+    sims.forEach(function (s) { recompute(s); });
+    syncQ(); draw();
+  }
+  qR.addEventListener('input', function () { setQ(parseFloat(qR.value)); });
+  qN.addEventListener('input', function () { var v = parseFloat(qN.value); if (isFinite(v)) { setQ(v); syncQ(true); } });
+  qN.addEventListener('change', function () { syncQ(); });
+
+  [0, 1, 2, 3].forEach(function (i) {
+    document.getElementById('s' + i).addEventListener('change', function (e) { state.show[i] = e.target.checked; });
+  });
+  document.getElementById('ym').addEventListener('change', function (e) { state.ymax = parseFloat(e.target.value); });
+
+  var playBtn = document.getElementById('play'), tt = document.getElementById('tt'), ttv = document.getElementById('ttv');
+  function syncTime() { tt.value = state.t; ttv.textContent = state.t.toFixed(1) + ' s'; }
+  function syncPlay() { playBtn.textContent = state.playing ? '一時停止' : '再生'; }
+  playBtn.addEventListener('click', function () { state.playing = !state.playing; syncPlay(); });
+  document.getElementById('reset').addEventListener('click', function () { state.t = 0; syncTime(); });
+  tt.addEventListener('input', function () { state.t = parseFloat(tt.value); ttv.textContent = state.t.toFixed(1) + ' s'; });
+  document.getElementById('spd').addEventListener('change', function (e) { state.speed = parseFloat(e.target.value); });
+
+  var stage = document.getElementById('stage'), fullBtn = document.getElementById('full');
+  function setFull(on) {
+    stage.classList.toggle('full', on);
+    document.documentElement.classList.toggle('lock', on);
+    fullBtn.textContent = on ? '全画面を終了' : '全画面表示';
+    try {
+      if (on && stage.requestFullscreen && !document.fullscreenElement) { var r = stage.requestFullscreen(); if (r && r.catch) r.catch(function () {}); }
+      if (!on && document.fullscreenElement) { var q = document.exitFullscreen(); if (q && q.catch) q.catch(function () {}); }
+    } catch (e) { /* the page still fills the window without browser full screen */ }
+    draw();
+  }
+  fullBtn.addEventListener('click', function () { setFull(!stage.classList.contains('full')); });
+  document.addEventListener('keydown', function (e) { if (e.key === 'Escape' && stage.classList.contains('full')) setFull(false); });
+  document.addEventListener('fullscreenchange', function () { if (!document.fullscreenElement && stage.classList.contains('full')) setFull(false); });
+
+  var last = null;
+  function loop(now) {
+    if (last === null) last = now;
+    var dt = Math.min(0.1, (now - last) / 1000); last = now;
+    if (state.playing) { state.t = (state.t + dt * state.speed) % T_MAX; syncTime(); }
+    draw();
+    requestAnimationFrame(loop);
+  }
+
+  sims.forEach(function (s) { recompute(s); });
+  syncM(); syncQ(); syncSim(0); syncSim(1); syncTime(); syncPlay(); draw();
+  requestAnimationFrame(loop);
+  window.addEventListener('resize', draw);
+})();
+</script>
+</body>
+</html>
