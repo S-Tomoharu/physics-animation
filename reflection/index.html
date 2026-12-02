@@ -58,7 +58,8 @@ html.lock, html.lock body { overflow: hidden; }
 .col { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
 .stage.full .cols { flex: 1 1 0; min-height: 0; }
 .coltitle { font-weight: 700; font-size: 16px; padding: 4px 10px; border-radius: 8px; border: 1px solid var(--line); align-self: flex-start; font-variant-numeric: tabular-nums; }
-.coltitle { display: inline-flex; align-items: center; gap: 10px; }
+.coltitle { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 2px 12px; }
+.coltitle sub { font-size: 0.72em; line-height: 0; }
 .frac { display: inline-flex; flex-direction: column; align-items: center; vertical-align: middle; line-height: 1.15; margin: 0 2px; }
 .frac > span:first-child { border-bottom: 1.5px solid currentColor; padding: 0 4px 1px; }
 .frac > span:last-child { padding-top: 1px; }
@@ -191,6 +192,10 @@ input[type="range"] { width: 100%; accent-color: var(--ink); }
   ];
   sims.forEach(function (s) { s.ctxS = s.cvS.getContext('2d'); s.ctxG = s.cvG.getContext('2d'); });
   function nOf(s) { return state.m + s.d; }
+  // n must stay positive (n -> 0 means an infinitely long wavelength), so the lower bound of the detuning depends on m
+  var N_MIN = 0.25;
+  function dMin() { return Math.max(-1, N_MIN - state.m); }
+  function clampD(v) { return Math.min(1, Math.max(dMin(), v)); }
 
   function P(n) {
     var lam = 2 * L / n, k = 2 * Math.PI / lam;
@@ -418,39 +423,46 @@ input[type="range"] { width: 100%; accent-color: var(--ink); }
   function fmtSigned(v, d) { return (v > 0 ? '+' : '') + v.toFixed(d); }
   function trimN(v) { return String(+v.toFixed(2)); }
   function syncSim(k, typing) {
-    var s = sims[k], n = nOf(s), p = P(n);
-    var eigen = Math.abs(s.d) < 0.0005;
+    var s = sims[k], n = nOf(s), p = P(n), m = state.m;
+    var ni = Math.round(n), eigen = Math.abs(n - ni) < 0.0005 && ni >= 1;
+    var ratio = n / m;
+    var fm = '<i>f</i><sub>' + m + '</sub>';
+    var fTxt;
+    if (Math.abs(ratio - 1) < 0.0005) fTxt = fm;                                   // same frequency as the left figure
+    else if (eigen) fTxt = '<i>f</i><sub>' + ni + '</sub> = ' + ratio.toFixed(2) + ' ' + fm;
+    else fTxt = '<i>f</i> = ' + ratio.toFixed(2) + ' ' + fm;
+    var lam = '<span>λ = <span class="frac"><span>2<i>L</i></span><span>' + (eigen ? ni : trimN(n)) + '</span></span></span>';
     s.title.className = 'coltitle ' + (eigen ? 'eigen' : 'non');
-    var lam = '<span>λ = <span class="frac"><span>2<i>L</i></span><span>' + (eigen ? state.m : trimN(n)) + '</span></span></span>';
     s.title.innerHTML = eigen
-      ? '<span>' + state.m + '倍振動</span>' + lam
-      : lam + '<span>共振していない</span>';
+      ? '<span>' + ni + '倍振動</span>' + lam + '<span>' + fTxt + '</span>'
+      : lam + '<span>' + fTxt + '</span><span>共振していない</span>';
     if (k === 1) {
+      s.rng.min = dMin(); s.num.min = dMin();
       s.rng.value = s.d;
       if (!typing) s.num.value = s.d.toFixed(2);
-      s.ro.textContent = 'n = ' + trimN(n) + '、λ = ' + p.lam.toFixed(2) + ' m、f = ' + p.f.toFixed(3) + ' Hz（共振から ' + fmtSigned(s.d / state.m * 100, 1) + ' %）';
+      s.ro.textContent = 'n = ' + trimN(n) + '、λ = ' + p.lam.toFixed(2) + ' m、f = ' + p.f.toFixed(3) + ' Hz';
     }
   }
   function buildSide(k) {
     var s = sims[k], root = document.getElementById('side' + k);
     var html = '<h2>右の図のずれ</h2>' +
       '<div class="row"><label for="d' + k + '">ずれ Δ</label>' +
-      '<input type="range" id="d' + k + '" min="-0.5" max="0.5" step="0.01">' +
-      '<span class="val"><input type="number" class="num" id="dn' + k + '" min="-0.5" max="0.5" step="0.01" inputmode="decimal" aria-label="ずれ Δ（数値入力）"></span></div>' +
+      '<input type="range" id="d' + k + '" min="-1" max="1" step="0.01">' +
+      '<span class="val"><input type="number" class="num" id="dn' + k + '" min="-1" max="1" step="0.01" inputmode="decimal" aria-label="ずれ Δ（数値入力）"></span></div>' +
       '<p class="readout" id="ro' + k + '"></p>' +
       '<div class="pre"><span>Δ =</span>' +
-      [0, 0.05, 0.1, 0.2, 0.5].map(function (v) { return '<button type="button" class="btn small" data-k="' + k + '" data-d="' + v + '">' + v + '</button>'; }).join('') +
+      [-1, -0.5, 0, 0.05, 0.1, 0.2, 0.5, 1].map(function (v) { return '<button type="button" class="btn small" data-k="' + k + '" data-d="' + v + '">' + v + '</button>'; }).join('') +
       '</div>';
     root.innerHTML = html;
     s.rng = document.getElementById('d' + k); s.num = document.getElementById('dn' + k); s.ro = document.getElementById('ro' + k);
     s.rng.addEventListener('input', function () { s.d = parseFloat(s.rng.value); recompute(s); syncSim(k); draw(); });
     s.num.addEventListener('input', function () {
       var v = parseFloat(s.num.value); if (!isFinite(v)) return;
-      s.d = Math.min(0.5, Math.max(-0.5, v)); recompute(s); syncSim(k, true); draw();
+      s.d = clampD(v); recompute(s); syncSim(k, true); draw();
     });
     s.num.addEventListener('change', function () { syncSim(k); });
     root.querySelectorAll('[data-d]').forEach(function (b) {
-      b.addEventListener('click', function () { s.d = parseFloat(b.getAttribute('data-d')); recompute(s); syncSim(k); draw(); });
+      b.addEventListener('click', function () { s.d = clampD(parseFloat(b.getAttribute('data-d'))); recompute(s); syncSim(k); draw(); });
     });
   }
   buildSide(1);
@@ -459,6 +471,7 @@ input[type="range"] { width: 100%; accent-color: var(--ink); }
   function syncM(typing) { mR.value = state.m; if (!typing) mN.value = state.m; }
   function setM(v) {
     state.m = Math.min(6, Math.max(1, Math.round(v)));
+    sims[1].d = clampD(sims[1].d);
     sims.forEach(function (s, k) { recompute(s); syncSim(k); });
     syncM(); draw();
   }
